@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { flightDevlog } from "./flight-simulator";
 import type { Metadata } from "next";
 import { JournalShell } from "../components/JournalShell";
 import { UpdatesFeed, type PublishedUpdate } from "../components/UpdatesFeed";
@@ -31,6 +33,13 @@ export default function UpdatesPage() {
 
   return (
     <JournalShell eyebrow="DEVELOPER LOG" title="Field notes from the work.">
+      <section className="journal-list" aria-label="Game development">
+        <article className="journal-card">
+          <span>2026-11-30 · GAME DEVLOG</span>
+          <h2><Link href={flightDevlog.path}>{flightDevlog.title}</Link></h2>
+          <p>{flightDevlog.summary}</p>
+        </article>
+      </section>
       <UpdatesFeed initialUpdates={updates} />
     </JournalShell>
   );

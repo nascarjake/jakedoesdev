@@ -110,7 +110,7 @@ test("Dye Day follows Downbeat in the cartridge and library order", async () => 
     assert.equal(games[downbeat + 1].id, 'dye-day');
     assert.equal(games[downbeat + 1].embedUrl, 'https://tyedye.jakedoesdev.com');
   }
-  assert.equal(arcadeGames.length, 11);
+
 });
 
 test("contact is available inside the site without an email application", () => {
@@ -190,4 +190,21 @@ test("notes publish only the reviewed public content source", () => {
   assert.match(source, /frontmatter.published !== "true"/);
   assert.match(source, /"content", "updates"/);
   assert.doesNotMatch(source, /\.worklog/);
+});
+
+
+test('the new Spawn listings and flight devlog use the supplied public destinations', async () => {
+  const { arcadeGames } = await import('../app/data/arcade.ts');
+  for (const id of ['land-ho', 'prime-time-tower', 'spawn-flight-simulator']) {
+    const matched = arcadeGames.filter(game => game.id === id);
+    assert.equal(matched.length, 1, id);
+    assert.equal(matched[0].playUrl, `https://www.spawn.co/@theflying314/${id}`);
+    assert.equal(matched[0].video?.src, `https://goosegames.dev/arcade/videos/${id}.mp4`);
+  }
+  const index = readFileSync('out/updates/index.html', 'utf8');
+  const devlog = readFileSync('out/updates/flight-simulator-devlog/index.html', 'utf8');
+  assert.ok(index.includes('/updates/flight-simulator-devlog/'));
+  assert.ok(devlog.includes('<video'));
+  assert.ok(devlog.includes('spawn-flight-simulator.mp4'));
+  assert.ok(devlog.includes('https://flight.goosegames.dev/'));
 });

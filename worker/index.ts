@@ -6,6 +6,7 @@ import { handleAdminGamesApi, handleGameMedia, handlePublicGames } from "./games
 import { handleAdminApi, handleProjectMedia, handlePublicProjects } from "./projects-api";
 import { handleAdminUpdates, handlePublicUpdates, handleSyncControl } from "./updates-api";
 import { handleUpdatePage } from "./updates-page";
+import { flightDevlog } from "../app/updates/flight-simulator";
 import { handleRedirectedDesktopScreenshot } from "./desktop-assets";
 
 declare const __BUILD_COMMIT__: string;
@@ -45,7 +46,7 @@ const worker = {
     }
 
     const updatePage = url.pathname.match(/^\/updates\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
-    if (updatePage && request.method === "GET") {
+    if (updatePage && `/updates/${updatePage[1]}/` !== flightDevlog.path && request.method === "GET") {
       return handleUpdatePage(request, env, updatePage[1]);
     }
 
