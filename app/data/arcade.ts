@@ -60,7 +60,7 @@ export const arcadeGames: ArcadeGame[] = [
     playUrl: "https://www.spawn.co/@theflying314/spawn-flight-simulator",
     screenshots: [],
     video: {"type": "mp4", "src": "https://goosegames.dev/arcade/videos/spawn-flight-simulator.mp4", "externalUrl": "https://goosegames.dev/arcade/videos/spawn-flight-simulator.mp4"},
-    caseStudy: "https://jakedoesdev.com/updates/flight-simulator-devlog/",
+    caseStudy: "https://goosegames.dev/updates/flight-simulator-devlog/",
   },
   {
     id: "glitter-doll-studio",
