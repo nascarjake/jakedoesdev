@@ -282,7 +282,7 @@ function cleanGame(input: RecordValue): SafeGame | Response {
   return {
     id,
     projectId,
-    sortOrder: Math.max(0, Math.min(9_999, Math.trunc(Number(input.sortOrder) || 0))),
+    sortOrder: Math.max(-1_000_000, Math.min(9_999, Math.trunc(Number(input.sortOrder) || 0))),
     title,
     genre: cleanText(input.genre, 100),
     tagline: cleanText(input.tagline, 240),
@@ -375,6 +375,7 @@ function publicGameDto(request: Request, row: GameRow, media: GameMediaRow[]) {
   return {
     id: row.id,
     title: row.title,
+    addedAt: row.created_at.includes('T') ? row.created_at : row.created_at.replace(' ', 'T') + 'Z',
     genre: row.genre,
     cover: publicAssetUrl(request, row.cover_url, row.cover_storage_key),
     coverAlt: row.cover_alt,
@@ -402,7 +403,7 @@ async function listGameRows(env: Env, includeDrafts: boolean): Promise<{ games: 
     ? "WHERE archived_at IS NULL"
     : "WHERE published = 1 AND archived_at IS NULL";
   const gameResult = await env.DB.prepare(
-    `${GAME_SELECT} ${condition} ORDER BY sort_order ASC, updated_at DESC`,
+    `${GAME_SELECT} ${condition} ORDER BY sort_order ASC, updated_at DESC, id ASC`,
   ).all<GameRow>();
   const mediaResult = await env.DB.prepare(
     `SELECT id, game_id, kind, url, storage_key, caption, alt_text, mime_type, sort_order
@@ -475,6 +476,7 @@ async function saveGame(
   if (existing && !routeId && request.method === "POST") return error("That game slug already exists.", 409);
 
   const nextVersion = existing ? existing.version + 1 : 1;
+  const toFront = body.insertAtFront === true && game.published && !existing?.published;
   const statements: D1PreparedStatement[] = [];
   if (existing) {
     const snapshot = await getGameSnapshot(env, game.id);
@@ -486,14 +488,14 @@ async function saveGame(
     );
     statements.push(
       env.DB.prepare(
-        `UPDATE games SET project_id = ?, sort_order = ?, title = ?, genre = ?, tagline = ?,
+        `UPDATE games SET project_id = ?, sort_order = CASE WHEN ? THEN (SELECT COALESCE(MIN(sort_order), 1)-1 FROM games WHERE published = 1 AND archived_at IS NULL) ELSE ? END, title = ?, genre = ?, tagline = ?,
           description = ?, cover_url = ?, cover_storage_key = ?, cover_alt = ?, play_url = ?,
           embed_url = ?, controls_hint = ?, video_type = ?, video_url = ?,
           video_external_url = ?, video_embed_notice = ?, case_study_url = ?, availability = ?,
           published = ?, featured = ?, version = ?, archived_at = NULL, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
       ).bind(
-        game.projectId, game.sortOrder, game.title, game.genre, game.tagline, game.description,
+        game.projectId, Number(toFront), game.sortOrder, game.title, game.genre, game.tagline, game.description,
         game.coverUrl, game.coverStorageKey, game.coverAlt, game.playUrl, game.embedUrl,
         game.controlsHint, game.videoType, game.videoUrl, game.videoExternalUrl,
         game.videoEmbedNotice, game.caseStudyUrl, game.availability, Number(game.published),
@@ -504,11 +506,11 @@ async function saveGame(
     statements.push(
       env.DB.prepare(
         `INSERT INTO games (${GAME_COLUMNS}) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL,
+          ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MIN(sort_order), 1)-1 FROM games WHERE published = 1 AND archived_at IS NULL) ELSE ? END, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL,
           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         )`,
       ).bind(
-        game.id, game.projectId, game.sortOrder, game.title, game.genre, game.tagline,
+        game.id, game.projectId, Number(toFront), game.sortOrder, game.title, game.genre, game.tagline,
         game.description, game.coverUrl, game.coverStorageKey, game.coverAlt, game.playUrl,
         game.embedUrl, game.controlsHint, game.videoType, game.videoUrl, game.videoExternalUrl,
         game.videoEmbedNotice, game.caseStudyUrl, game.availability, Number(game.published),
@@ -773,6 +775,48 @@ export async function handleGameMedia(request: Request, env: Env): Promise<Respo
   return new Response(object.body, { status, headers });
 }
 
+export const REORDER_GAMES_SQL = `
+  WITH requested AS MATERIALIZED (
+    SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.version') AS version,
+           CAST(key AS INTEGER) * 10 AS rank
+    FROM json_each(?)
+  ), allowed AS MATERIALIZED (
+    SELECT (
+      (SELECT count(*) FROM requested) = (SELECT count(*) FROM games WHERE published = 1 AND archived_at IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM requested r
+        LEFT JOIN games g ON g.id = r.id AND g.version = r.version AND g.published = 1 AND g.archived_at IS NULL
+        WHERE g.id IS NULL
+      )
+    ) AS ok
+  )
+  UPDATE games SET sort_order = (SELECT rank FROM requested WHERE requested.id = games.id), version = version + 1
+  WHERE (SELECT ok FROM allowed) = 1
+    AND id IN (SELECT id FROM requested)
+    AND sort_order != (SELECT rank FROM requested WHERE requested.id = games.id)
+`;
+
+async function reorderGames(env: Env, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (body instanceof Response) return body;
+  if (!Array.isArray(body.order) || !body.order.length || body.order.length > 500) return error("Send the complete arcade order.");
+  const rows: { id: string; version: number }[] = [];
+  for (const row of body.order) {
+    const id = isRecord(row) ? cleanGameId(row.id) : null;
+    if (!id || !isRecord(row) || typeof row.version !== "number" || !Number.isSafeInteger(row.version) || row.version < 1
+      || rows.some(item => item.id === id)) return error("The arcade order contains an invalid or duplicate game.");
+    rows.push({ id, version: row.version });
+  }
+  const r = await env.DB.prepare(REORDER_GAMES_SQL).bind(JSON.stringify(rows)).run();
+  if (!r.meta.changes) {
+    const { games } = await listGameRows(env, false);
+    if (games.length !== rows.length || rows.some((row, i) => row.id !== games[i]?.id || row.version !== games[i]?.version)) {
+      return error("The shared shelf changed. Reload before sorting again.", 409);
+    }
+  }
+  return json({ ok: true });
+}
+
 export async function handleAdminGamesApi(
   request: Request,
   env: Env,
@@ -787,6 +831,7 @@ export async function handleAdminGamesApi(
     if (path === "/api/admin/games" && request.method === "POST") {
       return saveGame(env, request, identity);
     }
+    if (path === "/api/admin/games/order" && request.method === "PUT") return reorderGames(env, request);
     if (path === "/api/admin/games/media" && request.method === "POST") {
       return uploadGameMedia(env, request);
     }
