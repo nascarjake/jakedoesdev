@@ -1,4 +1,5 @@
 import type { AdminIdentity } from "./access";
+import { getGamePageTheme, isThemeMedia } from "./game-page-theme";
 
 type GameRow = {
   id: string;
@@ -372,6 +373,7 @@ function publicGameDto(request: Request, row: GameRow, media: GameMediaRow[]) {
         ...(row.video_embed_notice ? { embedNotice: row.video_embed_notice } : {}),
       }
     : undefined;
+  const pageTheme = getGamePageTheme(media, item => publicAssetUrl(request, item.url, item.storage_key));
   return {
     id: row.id,
     title: row.title,
@@ -382,7 +384,7 @@ function publicGameDto(request: Request, row: GameRow, media: GameMediaRow[]) {
     tagline: row.tagline,
     description: row.description,
     screenshots: media
-      .filter((item) => item.kind === "image")
+      .filter((item) => item.kind === "image" && !isThemeMedia(item.id))
       .map((item) => ({
         id: item.id,
         src: publicAssetUrl(request, item.url, item.storage_key),
@@ -393,6 +395,7 @@ function publicGameDto(request: Request, row: GameRow, media: GameMediaRow[]) {
     ...(row.embed_url ? { embedUrl: row.embed_url } : {}),
     ...(row.controls_hint ? { controlsHint: row.controls_hint } : {}),
     ...(video ? { video } : {}),
+    ...(pageTheme ? { pageTheme } : {}),
     ...(row.case_study_url ? { caseStudy: row.case_study_url } : {}),
     availability: row.availability,
   };
