@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { projects, type Project } from "../data/portfolio";
 import { projectMedia } from "../data/project-media";
 import { defaultLabFilters, isLabProject, filterLabProjects, getLabDiscovery, isLabRelease, labNeeds, labSkills, readLabFilters, writeLabFilters, type LabFilters } from "../data/lab-discovery";
+import { ProjectBoxShelf, isBoxFace } from "./ProjectBoxShelf";
+import shelfStyles from "./ProjectBoxShelf.module.css";
 import { LabPreview } from "./LabPreview";
 import { ProjectMedia } from "./ProjectMedia";
 import { WorkbenchHeader } from "./WorkbenchHeader";
@@ -17,6 +19,7 @@ const needIcons: IconName[] = ["folder", "sound", "game", "code", "grid"];
 
 export function LabExperience() {
   const [experiments, setExperiments] = useState<Project[]>(initialExperiments);
+  const [shelfView, setShelfView] = useState(false);
   const [activeId, setActiveId] = useState("");
   const [filters, setFilters] = useState<LabFilters>(defaultLabFilters);
   const detailRef = useRef<HTMLDialogElement>(null);
@@ -112,6 +115,7 @@ export function LabExperience() {
       <section className={styles.browser} id="find-a-tool" aria-labelledby="lab-title">
         <header className={styles.browserHeading}>
           <div><h1 ref={browseRef} tabIndex={-1} id="lab-title">{collection?.label ?? "AI Lab"}<span className={styles.titleDot}>.</span></h1><p>{collection?.description ?? "Small tools and open-ended experiments from my workbench."}</p></div>
+          <div className={shelfStyles.switch} role="group" aria-label="Experiment view"><button aria-pressed={!shelfView} onClick={()=>setShelfView(false)}>Cards</button><button aria-pressed={shelfView} onClick={()=>setShelfView(true)}>Box shelf</button></div>
         </header>
 
         <div className={styles.toolbar}>
@@ -121,7 +125,7 @@ export function LabExperience() {
         </div>
         <div className={styles.resultsHeading}><p role="status" aria-live="polite" aria-atomic="true">{results.length} {results.length === 1 ? "experiment" : "experiments"}{filtering ? " found" : " on the bench"}</p>{filtering ? <button type="button" onClick={() => updateFilters(defaultLabFilters)}>Reset filters <span aria-hidden="true">×</span></button> : null}</div>
 
-        <div className={styles.cards} data-filtered={filtering}>
+        {shelfView ? <ProjectBoxShelf catalog={results} onDetails={project=>{window.location.hash=project.id;setActiveId(project.id);}}/> : <div className={styles.cards} data-filtered={filtering}>
           {results.map((project) => {
             const info = getLabDiscovery(project);
             return <article className={styles.card} key={project.id} data-featured={!filtering && project.id === "clip-my-screen"}>
@@ -133,7 +137,7 @@ export function LabExperience() {
               </div>
             </article>;
           })}
-        </div>
+        </div>}
         {!results.length && <div className={styles.empty}><span aria-hidden="true">∅</span><h2>{experiments.length ? "Nothing on this shelf. Yet." : "More experiments are on their way."}</h2><p>Try another search or clear a filter to see the rest of the collection.</p><button type="button" onClick={() => updateFilters(defaultLabFilters)}>See all experiments <Icon name="arrow" size={15} /></button></div>}
         <footer className={styles.footer}><span>Built, broken, rebuilt. By <Link href="/resume">Jacob Clark</Link>.</span><Link href="/updates">Notes from the workbench <Icon name="arrow" size={13} /></Link></footer>
       </section>
@@ -142,7 +146,7 @@ export function LabExperience() {
     <dialog className={styles.detail} ref={detailRef} aria-labelledby="lab-tool-title" onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); closeDetails(); }} onClick={(event) => { if (event.target === event.currentTarget) closeDetails(); }}>
       {active && <div className={styles.detailInner} id={active.id}>
         <div className={styles.detailToolbar}><span>THE LAB / {active.signal}</span><button type="button" onClick={closeDetails} aria-label="Close experiment details"><Icon name="close" size={18} /></button></div>
-        <div className={styles.detailPreview} key={active.id}>{hasMedia ? <ProjectMedia media={media} assets={active.media} title={active.title} /> : <LabPreview project={active} />}</div>
+        <div className={styles.detailPreview} key={active.id}>{hasMedia ? <ProjectMedia media={media} assets={active.media?.filter(m=>!isBoxFace(m.caption))} title={active.title} /> : <LabPreview project={active} />}</div>
         <div className={styles.detailCopy}><span className={styles.status} data-release={isLabRelease(active)}><i />{active.status}</span><h2 id="lab-tool-title">{active.title}</h2><p>{active.summary}</p>
           <div className={styles.detailActions}>
           {active.id === "luminary" && <Link className={styles.primaryAction} href="/luminary/">Watch the Luminary walkthrough<Icon name="arrow" size={15} /></Link>}

@@ -9,6 +9,8 @@ import { WorkbenchShell, WorkspaceToolbar } from "./WorkbenchShell";
 import dynamic from "next/dynamic";
 import { projectMedia } from "../data/project-media";
 import { ProjectMedia, EzformsClients } from "./ProjectMedia";
+import { ProjectBoxShelf, isBoxFace } from "./ProjectBoxShelf";
+import shelfStyles from "./ProjectBoxShelf.module.css";
 import { PortfolioTimeline } from "./PortfolioTimeline";
 import { featuredProjectIds } from "../data/portfolio-views";
 import styles from "./PortfolioViews.module.css";
@@ -118,8 +120,8 @@ export function UniverseExperience() {
       })
       .then((payload) => {
         if (payload.projects?.length) {
-          const portfolio = payload.projects.filter((project) => project.mode !== "lab");
-          const clipMyScreen = projects.find((project) => project.id === "clip-my-screen");
+          const portfolio = payload.projects.filter((project) => project.mode !== "lab" && project.published !== false);
+          const clipMyScreen = projects.find((project) => project.id === "clip-my-screen" && project.published !== false);
           setCatalog(clipMyScreen && !portfolio.some((project) => project.id === clipMyScreen.id)
             ? [...portfolio, clipMyScreen]
             : portfolio);
@@ -169,13 +171,15 @@ export function UniverseExperience() {
             </button>
           </header>
           <div className={styles.featuredGrid}>{featuredProjectIds.map((id) => catalog.find((p) => p.id === id)).filter((p): p is Project => !!p).map((project, i) => {
-            const image = project.id === "straight-desk" ? projectMedia[project.id]?.shots[0]?.src : project.media?.find((asset) => asset.kind === "image")?.url ?? projectMedia[project.id]?.shots[0]?.src;
+            const image = project.id === "straight-desk" ? projectMedia[project.id]?.shots[0]?.src : project.media?.find((asset) => asset.kind === "image" && !isBoxFace(asset.caption))?.url ?? projectMedia[project.id]?.shots[0]?.src;
             const video = projectMedia[project.id]?.video;
             return <button key={project.id} onClick={() => select(project)} className={styles.featuredCard}>
               <div className={styles.cover}>{image ? <img src={image} alt="" loading="lazy" /> : video ? <img src={`https://i.ytimg.com/vi/${video}/hqdefault.jpg`} alt="" loading="lazy" /> : <span className={styles.signal}>{project.signal}</span>}<span className={styles.number}>0{i + 1}</span></div>
               <div className={styles.cardCopy}><p className="eyebrow">{project.category} · {project.year}</p><h2>{project.title} <span>↗</span></h2><p>{project.summary}</p><span className={styles.readMore}>View product</span></div>
             </button>;
           })}</div>
+          <h2 className={shelfStyles.heading}>The project shelf</h2>
+          <ProjectBoxShelf catalog={catalog} timeline onDetails={select} />
           <div className={styles.browseLinks}><button onClick={() => openWorkbenchPanel('directory')}>All {catalog.length} products & tools →</button><button onClick={() => openWorkbenchPanel('timeline')}>Explore the timeline →</button><Link href="/resume">Career & résumé →</Link></div>
         </section>
       ) : view === "preview" ? (
@@ -194,7 +198,7 @@ export function UniverseExperience() {
             {selected.id === "tumor-identifier" && <p className={styles.clinicalContext}>Used at Baylor Medical Center in 2011 · Built during my college internship.</p>}
           </header>
           <div className="project-feature">
-            {selected.id === "tumor-identifier" ? <BiopsyDemo /> : selected.media?.length || projectMedia[selected.id] ? <ProjectMedia media={projectMedia[selected.id]} assets={selected.id === "straight-desk" ? undefined : selected.media} title={selected.title} /> : <ProjectIllustration project={selected} />}
+            {selected.id === "tumor-identifier" ? <BiopsyDemo /> : selected.media?.length || projectMedia[selected.id] ? <ProjectMedia media={projectMedia[selected.id]} assets={selected.id === "straight-desk" ? undefined : selected.media?.filter(m=>!isBoxFace(m.caption))} title={selected.title} /> : <ProjectIllustration project={selected} />}
             {selected.id === "ezforms" && <EzformsClients />}
           </div>
           <section className="project-story-copy">
